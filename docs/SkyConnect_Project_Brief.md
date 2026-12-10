@@ -96,13 +96,13 @@ The prototype follows the Assignment 3 structure but is simplified to run on one
   - Pilots: 14 CFR 117.25(e) requires at least 10 consecutive hours of rest immediately before a flight duty period.
   - Flight attendants: Part 117 covers only flightcrew (pilots). Flight attendants fall under 14 CFR 121.467, which since the 2022 amendment requires at least 10 consecutive hours of rest after a duty period of 14 hours or less.
   - Not modeled: the 8-hour sleep opportunity, the 30-hour weekly rest, cumulative limits, and the longer rest required after duty periods over 14 hours.
-- If the crew member has no recorded duty history, the check refuses to approve (Assignment 3 risk mitigation). The seed data therefore gives every assignable crew member at least one past duty.
+- If the crew member has no recorded duty history, the check refuses to approve (Assignment 3 risk mitigation). Crew whose only duties are after the new segment are also refused, because the rest before it cannot be verified. The seed data therefore gives every assignable crew member at least one past duty.
 - The portfolio must state that this is a simplified version of 14 CFR Part 117 (pilots) and 14 CFR 121.467 (flight attendants).
 
 ## 8. Validation and error handling
 
 - Every input is validated on the server: required fields, IDs that exist, arrival after departure, override reason required (and length-limited).
-- Errors return clear messages and the correct status codes (400 invalid input, 401 not logged in, 403 wrong role, 404 not found, 409 rest conflict or overlap).
+- Errors return clear messages and the correct status codes (400 invalid input, 401 not logged in, 403 wrong role, 404 not found, 409 rest conflict, overlap, or pilot conflict).
 - A failed save leaves the database unchanged.
 - The UI shows the reason; it never shows a raw stack trace.
 

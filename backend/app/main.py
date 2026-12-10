@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app.auth.middleware import require_login
 from app.auth.routes import router as auth_router
+from app.crew_scheduling.routes import router as crew_scheduling_router
 from app.health.routes import router as health_router
 
 app = FastAPI(title="SkyConnect Prototype API")
@@ -30,3 +31,4 @@ def invalid_input(request: Request, error: RequestValidationError) -> JSONRespon
 
 app.include_router(health_router)
 app.include_router(auth_router)
+app.include_router(crew_scheduling_router)

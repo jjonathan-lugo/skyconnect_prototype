@@ -2,7 +2,7 @@
 
 A prototype of crew scheduling with a mandatory rest-compliance check, using synthetic data only. The scope, architecture, and rules are in the [project brief](docs/SkyConnect_Project_Brief.md).
 
-**Current state:** users can log in. Crew scheduling features and screens do not exist yet.
+**Current state:** users can log in, and schedulers can assign crew through the API. There are no screens for this yet.
 
 | Part | Technology | Address |
 |---|---|---|
@@ -109,6 +109,24 @@ In Postman, send `POST http://localhost:8000/auth/login` with this JSON body. Po
 | 403 | Logged in, but not allowed |
 
 Every route needs a login except `/auth/login`, `/health`, and the API docs (`/docs` and `/openapi.json`), which are public for local development only.
+
+## Assign a crew member
+
+Log in as `scheduler1`, then send `POST http://localhost:8000/assignments`. Picking crew by hand counts as an override, so a reason is required.
+
+```json
+{ "crew_id": "C001", "segment_id": "S101", "reason": "Covering a sick call" }
+```
+
+| Response | Meaning |
+|---|---|
+| 201 | Saved, with its audit record and event |
+| 400 | Invalid input, such as a missing reason |
+| 403 | Only schedulers can assign crew |
+| 404 | The crew member or segment does not exist |
+| 409 | Rest conflict, overlap, or the flight already has a pilot; the response gives the reason |
+
+A failed request saves nothing.
 
 ## Configuration
 
