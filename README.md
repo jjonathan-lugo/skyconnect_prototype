@@ -2,7 +2,7 @@
 
 A prototype of crew scheduling with a mandatory rest-compliance check, using synthetic data only. The scope, architecture, and rules are in the [project brief](docs/SkyConnect_Project_Brief.md).
 
-**Current state:** the database tables and demo data exist. The app has a health check and no features yet.
+**Current state:** users can log in. Crew scheduling features and screens do not exist yet.
 
 | Part | Technology | Address |
 |---|---|---|
@@ -14,8 +14,16 @@ A prototype of crew scheduling with a mandatory rest-compliance check, using syn
 
 You need Docker and Node 24.
 
+Create your settings file and a random secret key:
+
 ```bash
 cp .env.example .env
+openssl rand -hex 32
+```
+
+In `.env`, set `SECRET_KEY` to that random value and `SEED_PASSWORD` to a password of your choice. Then start the database and backend:
+
+```bash
 docker compose up --build
 ```
 
@@ -74,10 +82,9 @@ docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt
 
 ## Demo data
 
-Set `SEED_PASSWORD` in `.env`, then load the data from section 11 of the brief:
+With the backend running, load the data from section 11 of the brief:
 
 ```bash
-docker compose up -d   # picks up the new .env value
 docker compose exec backend python -m app.seed
 ```
 
@@ -85,9 +92,27 @@ This resets the database to the same starting point every time. It deletes every
 
 All logins use the password from `SEED_PASSWORD`: `scheduler1` (scheduler), `ana` and `ben` (pilots), `maria` and `david` (flight attendants). All flight times are local Miami time.
 
+## Log in
+
+Load the demo data first. `POST /auth/login` sets a cookie that keeps you logged in for 8 hours. `GET /auth/me` shows who is logged in.
+
+In Postman, send `POST http://localhost:8000/auth/login` with this JSON body. Postman saves the cookie and sends it with later requests.
+
+```json
+{ "username": "scheduler1", "password": "<your SEED_PASSWORD>" }
+```
+
+| Response | Meaning |
+|---|---|
+| 400 | Invalid input, such as a missing password |
+| 401 | Wrong username or password, or not logged in |
+| 403 | Logged in, but not allowed |
+
+Every route needs a login except `/auth/login`, `/health`, and the API docs (`/docs` and `/openapi.json`), which are public for local development only.
+
 ## Configuration
 
-Settings live in `.env`, which git ignores. `.env.example` lists them with placeholder values.
+Settings live in `.env`, which git ignores. `.env.example` lists them with placeholder values. After changing `.env`, run `docker compose up -d` to apply it.
 
 Postgres only reads its username, password, and database name when it first creates its data. To change them later, update `.env` (including `DATABASE_URL`), then run `docker compose down -v`, which deletes the database data, and start again.
 

@@ -32,7 +32,7 @@ SkyConnect Airlines' Smart Flight Operations Management System has crew scheduli
 | Acknowledge own alerts | ✅ | ✅ |
 | View audit log | ✅ | ❌ |
 
-Role checks happen **twice** for sensitive actions: once in the request middleware ("gateway") and again inside the crew scheduling logic before an override (from ADR-11).
+The login check runs in the request middleware ("gateway") on every route that is not public. The role check runs on each route, just before the route's code, because routes need different roles. For sensitive actions the role check happens **twice**: once on the route and again inside the crew scheduling logic before an override (from ADR-11).
 
 ## 4. Requirements in scope
 
@@ -56,7 +56,7 @@ The prototype follows the Assignment 3 structure but is simplified to run on one
 |---|---|---|
 | Microservices (ADR-01) | One backend app split into separate modules: `auth`, `crew_scheduling` (contains `rest_check`), `alerts`, `audit` | Solo developer, local demo; module boundaries keep the same separation |
 | Event streaming platform (ADR-02) | An `event` table written in the same transaction as the change, plus a simple in-process event handler that creates alerts | Keeps the "change and event never disagree" rule (ADR-08) without running an event broker |
-| API Gateway (ADR-03) | Single backend entry point with auth and role-check middleware on every route | Same "one controlled entry point" idea; no external systems in scope |
+| API Gateway (ADR-03) | Single backend entry point with login-check middleware and a role check on each route that needs one | Same "one controlled entry point" idea; no external systems in scope |
 | Layered inside each service (ADR-04) | Kept: routes (API) → service logic (rest check lives here) → data access | Guarantees the rest check can't be skipped |
 | MVC in apps (ADR-05) | Kept, as a web frontend: views for scheduler and crew | Mobile app is out of scope |
 | Relational + NoSQL (ADR-08/09) | Relational only | Passenger data is out of scope |
@@ -110,7 +110,7 @@ The prototype follows the Assignment 3 structure but is simplified to run on one
 
 - Passwords hashed (never stored or logged in plain text).
 - No secrets hardcoded; use a `.env` file excluded from git.
-- Every route except login and `/health` requires authentication.
+- Every route except login and `/health` requires authentication. `/docs` and `/openapi.json` are also public (dev only; disable in production).
 - Crew members can only read their own data (check ownership, not just role).
 - Parameterized queries only (no string-built SQL).
 
