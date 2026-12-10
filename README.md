@@ -110,23 +110,28 @@ In Postman, send `POST http://localhost:8000/auth/login` with this JSON body. Po
 
 Every route needs a login except `/auth/login`, `/health`, and the API docs (`/docs` and `/openapi.json`), which are public for local development only.
 
-## Assign a crew member
+## Assign crew
 
-Log in as `scheduler1`, then send `POST http://localhost:8000/assignments`. Picking crew by hand counts as an override, so a reason is required.
+Log in as `scheduler1` first. Only schedulers can use these routes.
 
-```json
-{ "crew_id": "C001", "segment_id": "S101", "reason": "Covering a sick call" }
-```
+| Route | JSON body | What it does |
+|---|---|---|
+| `GET /segments/S101/suggestions` | none | Lists crew who can be assigned right now |
+| `POST /assignments/suggested` | `{"crew_id": "C001", "segment_id": "S101"}` | Assigns someone from that list |
+| `POST /assignments` | `{"crew_id": "C001", "segment_id": "S101", "reason": "Covering a sick call"}` | Assigns a hand-picked person (an override) |
+| `POST /assignments/5/replace` | `{"crew_id": "C001", "reason": "Ben is sick"}` | Replaces the person on assignment 5 (an override) |
+
+Every assignment goes through the same rest check and one-pilot rule. A replacement must also have the same role as the person they replace.
 
 | Response | Meaning |
 |---|---|
 | 201 | Saved, with its audit record and event |
 | 400 | Invalid input, such as a missing reason |
 | 403 | Only schedulers can assign crew |
-| 404 | The crew member or segment does not exist |
-| 409 | Rest conflict, overlap, or the flight already has a pilot; the response gives the reason |
+| 404 | The crew member, segment, or assignment does not exist |
+| 409 | The assignment breaks a rule; the response gives the reason |
 
-A failed request saves nothing.
+A failed request changes nothing.
 
 ## Configuration
 

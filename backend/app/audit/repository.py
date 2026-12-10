@@ -5,9 +5,12 @@ from sqlalchemy.orm import Session
 
 
 def insert_assignment_audit(
-    session: Session, assignment_id: int, changed_by: str, change_reason: str
+    session: Session, assignment_id: int, changed_by: str, change_reason: str | None
 ) -> None:
-    """Record who changed an assignment and why, in the caller's transaction."""
+    """Record who changed an assignment and why, in the caller's transaction.
+
+    Only suggested assignments have no reason.
+    """
     session.execute(
         text(
             "INSERT INTO assignment_audit (assignment_id, changed_by, change_reason, changed_at)"

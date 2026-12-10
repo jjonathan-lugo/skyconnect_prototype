@@ -7,6 +7,24 @@ from sqlalchemy import Row, text
 from sqlalchemy.orm import Session
 
 
+def get_segment(session: Session, segment_id: str) -> Row | None:
+    return session.execute(
+        text("SELECT * FROM flight_segment WHERE segment_id = :segment_id"),
+        {"segment_id": segment_id},
+    ).one_or_none()
+
+
+def get_all_crew(session: Session) -> Sequence[Row]:
+    return session.execute(text("SELECT * FROM crew_member ORDER BY crew_id")).all()
+
+
+def get_assignment(session: Session, assignment_id: int) -> Row | None:
+    return session.execute(
+        text("SELECT * FROM crew_assignment WHERE assignment_id = :assignment_id"),
+        {"assignment_id": assignment_id},
+    ).one_or_none()
+
+
 def lock_segment(session: Session, segment_id: str) -> Row | None:
     """Get a segment and make other requests for it wait until this one finishes."""
     return session.execute(
@@ -59,6 +77,18 @@ def insert_assignment(session: Session, crew_id: str, segment_id: str, source: s
         ),
         {"crew_id": crew_id, "segment_id": segment_id, "source": source},
     ).one()
+
+
+def deactivate_assignment(session: Session, assignment_id: int) -> bool:
+    """Mark an assignment inactive. Returns False if it was already inactive."""
+    result = session.execute(
+        text(
+            "UPDATE crew_assignment SET is_active = false"
+            " WHERE assignment_id = :assignment_id AND is_active RETURNING assignment_id"
+        ),
+        {"assignment_id": assignment_id},
+    )
+    return result.one_or_none() is not None
 
 
 def insert_event(session: Session, event_type: str, payload: dict) -> None:

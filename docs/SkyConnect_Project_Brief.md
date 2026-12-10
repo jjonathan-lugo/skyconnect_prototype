@@ -85,7 +85,8 @@ The prototype follows the Assignment 3 structure but is simplified to run on one
 - Assignment + audit + event are saved in one transaction.
 - Prevent two overlapping assignments for the same crew member (concurrency rule from Assignment 3). Only active assignments count.
 - At most **one pilot** per flight segment (active assignments); no limit on flight attendants.
-- Replacing an assignment = mark the old row inactive + insert the new row + audit + event, all in one transaction.
+- Replacing an assignment = mark the old row inactive + insert the new row + audit + event, all in one transaction. The audit is two rows with the same reason: one for the old assignment and one for the new.
+- A replacement must have the same role as the crew member being replaced (a pilot for a pilot, a flight attendant for a flight attendant).
 
 ## 7. The rest rule (simplified)
 
