@@ -64,6 +64,17 @@ With `docker compose up` running:
 docker compose exec backend pytest
 ```
 
+## Test the API with Postman
+
+[postman/SkyConnect.postman_collection.json](postman/SkyConnect.postman_collection.json) has a request for each demo case. Each name ends with the expected status code, and each request checks its own result.
+
+1. In Postman, select **Import** and choose that file.
+2. Open the collection's **Variables** tab and set `password` to your `SEED_PASSWORD`. Do not export the collection with your password in it.
+3. Reset the data: `docker compose exec backend python -m app.seed`
+4. Run the requests in order, one at a time or with **Run collection**.
+
+Reset the data again before another full run.
+
 ## Check the health endpoint
 
 ```bash
@@ -180,6 +191,7 @@ db/schema.sql        Database tables
 backend/app/         One folder per module: auth, crew_scheduling, alerts, audit, health
 backend/tests/       pytest tests
 frontend/            React app
+postman/             API test collection
 docs/                Project brief and the original Assignment 3 schema
 ```
 
