@@ -12,20 +12,20 @@ SkyConnect Airlines' Smart Flight Operations Management System has crew scheduli
 ## 2. The workflow (end to end)
 
 1. Scheduler logs in and opens the crew assignment screen.
-2. Scheduler assigns a crew member to a flight segment (automated suggestion or manual choice).
-3. The system runs the **single shared FAA 117 rest check** on the assignment.
-4. **If the check fails:** nothing is saved, the scheduler sees the specific reason (e.g. "Only 7h rest since previous duty; minimum is X h"), and a conflict alert is created for the scheduler.
-5. Scheduler changes the assignment (different crew member, or an override with a written reason).
+2. Scheduler assigns a crew member to a flight segment, either by accepting a crew member from the system's suggestion list (crew who currently pass the rest check) or by choosing manually.
+3. The system runs the **single shared rest check** (FAA rules simplified, see section 7) on the assignment.
+4. **If the check fails:** nothing is saved and the scheduler sees the specific reason on screen (e.g. "Only 7h rest since previous duty; minimum is 10h"). No alert record is created for a failed check.
+5. Scheduler changes the assignment. An **override** is either (a) choosing crew manually instead of from the suggestion list, or (b) replacing the crew member already assigned to a segment. Both require a written reason. When (b) replaces someone, the old assignment is marked inactive, not deleted, so its audit history stays.
 6. The override **also** goes through the rest check. Overrides can never skip it.
 7. **If the check passes:** the assignment, its audit record, and an "assignment changed" event are saved in **one transaction** (all or nothing).
-8. Crew member logs in and sees the updated assignment and any alerts on **their own** schedule only.
+8. Crew member logs in and sees their active assignments and their alerts on **their own** schedule only. A crew member gets an alert when they are assigned to a segment. (Being removed by an override does not create an alert in this prototype.)
 
 ## 3. Roles and permissions
 
 | Action | Scheduler | Crew Member |
 |---|---|---|
 | Log in | ✅ | ✅ |
-| View all crew and assignments in their base | ✅ | ❌ |
+| View all crew and assignments | ✅ | ❌ |
 | View own schedule and alerts | n/a | ✅ |
 | Create assignment | ✅ | ❌ (403 Forbidden) |
 | Submit manual override (reason required) | ✅ | ❌ (403 Forbidden) |
@@ -38,11 +38,11 @@ Role checks happen **twice** for sensitive actions: once in the request middlewa
 
 | ID | Requirement | What the prototype does |
 |---|---|---|
-| FR3-01 | Generate crew assignment | Scheduler creates assignments; system can suggest crew who pass the rest check |
-| FR3-02 | Manually override crew assignment | Scheduler-only override with a required reason; still passes the rest check; audited |
+| FR3-01 | Generate crew assignment | Scheduler creates assignments; system suggests crew for a segment who pass the rest check |
+| FR3-02 | Manually override crew assignment | Scheduler-only override (manual pick or replacement) with a required reason; still passes the rest check; replaced assignment marked inactive; audited |
 | FR3-03 | View schedule (crew app) | Crew member's schedule page (web page, standing in for the mobile app) |
-| FR1-02 | Receive and respond to alerts | Conflict alert created on a failed check; user can acknowledge it |
-| NFRRel-02 | FAA 117 rest always enforced | No code path saves an assignment without passing the check |
+| FR1-02 | Receive and respond to alerts | Crew member receives an alert when assigned to a segment and can acknowledge it |
+| NFRRel-02 | FAA rest rules always enforced (simplified; see section 7) | No code path saves an assignment without passing the check |
 | NFRReus-09 | Reused rest check | One rest-check function called by both create and override |
 | NFRSec-06 | Authentication, role checks, logging | Login, hashed passwords, role checks, audit log |
 
@@ -54,7 +54,7 @@ The prototype follows the Assignment 3 structure but is simplified to run on one
 
 | Assignment 3 design | Prototype version | Reason |
 |---|---|---|
-| Microservices (ADR-01) | One backend app split into separate modules: `auth`, `crew_scheduling` (contains `rest_check`), `alerts`, `audit` | One developer, local demo; module boundaries keep the same separation |
+| Microservices (ADR-01) | One backend app split into separate modules: `auth`, `crew_scheduling` (contains `rest_check`), `alerts`, `audit` | Solo developer, local demo; module boundaries keep the same separation |
 | Event streaming platform (ADR-02) | An `events` table written in the same transaction as the change, plus a simple in-process event handler that creates alerts | Keeps the "change and event never disagree" rule (ADR-08) without running an event broker |
 | API Gateway (ADR-03) | Single backend entry point with auth and role-check middleware on every route | Same "one controlled entry point" idea; no external systems in scope |
 | Layered inside each service (ADR-04) | Kept: routes (API) → service logic (rest check lives here) → data access | Guarantees the rest check can't be skipped |
@@ -69,7 +69,8 @@ The prototype follows the Assignment 3 structure but is simplified to run on one
 
 - `crew_member` (crew_id PK, name, role, base_location)
 - `flight_segment` (segment_id PK, flight_number, departure_airport, arrival_airport, departure_time, arrival_time)
-- `crew_assignment` (assignment_id PK, crew_id FK, segment_id FK, source, rest_check_passed BOOLEAN CHECK true, created_at, UNIQUE(crew_id, segment_id))
+- `crew_assignment` (assignment_id PK, crew_id FK, segment_id FK, source ['suggested' | 'override'], rest_check_passed BOOLEAN CHECK true, created_at, UNIQUE(crew_id, segment_id))
+  - **Prototype addition:** `is_active` BOOLEAN default true. An override that replaces someone sets the old row to false. Because inactive rows stay, the UNIQUE(crew_id, segment_id) rule applies to **active rows only** (partial unique index); this is a documented change from Assignment 3.
 - `assignment_audit` (audit_id PK, assignment_id FK, changed_by, change_reason, changed_at)
 
 **Added for the prototype:**
@@ -81,17 +82,20 @@ The prototype follows the Assignment 3 structure but is simplified to run on one
 **Rules:**
 - The `CHECK (rest_check_passed)` constraint means the database itself refuses an assignment that did not pass.
 - Assignment + audit + event are saved in one transaction.
-- Prevent two overlapping assignments for the same crew member (concurrency rule from Assignment 3).
+- Prevent two overlapping assignments for the same crew member (concurrency rule from Assignment 3). Only active assignments count.
+- At most **one pilot** per flight segment (active assignments); no limit on flight attendants.
+- Replacing an assignment = mark the old row inactive + insert the new row + audit + event, all in one transaction.
 
 ## 7. The rest rule (simplified)
 
-- One function, `check_rest(crew_id, new_segment) → pass/fail + reason`, used by **every** path that saves an assignment.
+- One function, `check_rest(crew_id, new_segment) → pass/fail + reason`, used by **every** path that saves an assignment (and by the suggestion list).
+- **Duty period (simplified):** a segment's duty runs from its `departure_time` to its `arrival_time`. Rest = start of the new segment's departure minus the end (arrival) of the crew member's most recent earlier active assignment. Report and release time are not modeled.
 - Rule: minimum rest between the end of the crew member's previous duty and the start of the new one = **10 consecutive hours**. Also reject overlapping duty.
   - Pilots: 14 CFR 117.25(e) requires at least 10 consecutive hours of rest immediately before a flight duty period.
   - Flight attendants: Part 117 covers only flightcrew (pilots). Flight attendants fall under 14 CFR 121.467, which since the 2022 amendment requires at least 10 consecutive hours of rest after a duty period of 14 hours or less.
   - Not modeled: the 8-hour sleep opportunity, the 30-hour weekly rest, cumulative limits, and the longer rest required after duty periods over 14 hours.
-- If the crew member has no recorded duty history, the check refuses to approve (Assignment 3 risk mitigation).
-- The portfolio must state that this is a simplified version of Part 117.
+- If the crew member has no recorded duty history, the check refuses to approve (Assignment 3 risk mitigation). The seed data therefore gives every assignable crew member at least one past duty.
+- The portfolio must state that this is a simplified version of 14 CFR Part 117 (pilots) and 14 CFR 121.467 (flight attendants).
 
 ## 8. Validation and error handling
 
@@ -111,7 +115,7 @@ The prototype follows the Assignment 3 structure but is simplified to run on one
 ## 10. Tech stack
 
 - AI tool: Claude Code (run in the Codespace terminal)
-- Dev environment: GitHub Codespaces, defined by a `.devcontainer/` config so every teammate gets the same setup
+- Dev environment: GitHub Codespaces, defined by a `.devcontainer/` config so the setup is reproducible
 - Running the app: Docker Compose inside the Codespace (PostgreSQL + backend); ports forwarded for the frontend and API
 - Backend: Python + FastAPI (Pydantic models for input validation)
 - Database: PostgreSQL (matches the Assignment 3 schema syntax, CHECK constraints, transactions, row locking)
@@ -122,7 +126,9 @@ The prototype follows the Assignment 3 structure but is simplified to run on one
 
 - 1 scheduler login, 3–4 crew member logins (mix of pilots and flight attendants), each with a linked `crew_member` record.
 - 6–8 flight segments out of MIA over two days.
+- Every crew member who will be assigned has at least one earlier duty (needed because the rest check refuses crew with no history).
 - Existing assignments set up so that at least one new assignment **will fail** the rest check and one **will pass**. These are your demo and test cases.
+- At least one segment that already has a pilot, so a second pilot assignment is rejected.
 
 ## 12. Instructions for the AI
 
