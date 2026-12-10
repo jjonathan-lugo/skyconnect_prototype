@@ -44,3 +44,9 @@ def login(
 @router.get("/me", response_model=UserInfo)
 def me(user: Annotated[CurrentUser, Depends(get_current_user)]) -> CurrentUser:
     return user
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(response: Response) -> None:
+    """Clear the login cookie. Page scripts cannot do this, because it is HttpOnly."""
+    response.delete_cookie(COOKIE_NAME, httponly=True, samesite="strict")

@@ -96,6 +96,17 @@ def test_public_routes_do_not_need_login(client, path):
     assert client.get(path).status_code == 200
 
 
+def test_logout_clears_the_login(client, users):
+    log_in(client, "test-crew")
+    assert client.get("/auth/me").status_code == 200
+
+    assert client.post("/auth/logout").status_code == 204
+
+    assert COOKIE_NAME not in client.cookies
+    assert client.get("/auth/me").status_code == 401
+    assert client.post("/auth/logout").status_code == 401  # needs a login, like other routes
+
+
 def test_bad_tokens_are_rejected(client, users):
     user_id = users["test-scheduler"]
     expired = create_token(user_id, timedelta(seconds=-1))

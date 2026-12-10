@@ -2,7 +2,7 @@
 
 A prototype of crew scheduling with a mandatory rest-compliance check, using synthetic data only. The scope, architecture, and rules are in the [project brief](docs/SkyConnect_Project_Brief.md).
 
-**Current state:** the whole backend works through the API: login, crew assignments, alerts, schedules, and the audit log. There are no screens for this yet.
+Schedulers assign, override, and replace crew, and every assignment must pass the rest check. Crew members see their schedule and acknowledge their alerts.
 
 | Part | Technology | Address |
 |---|---|---|
@@ -35,7 +35,26 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173. The page should show "Backend: ok" and "Database: connected".
+In a third terminal, from the project folder, load the demo data:
+
+```bash
+docker compose exec backend python -m app.seed
+```
+
+Open http://localhost:5173 and log in.
+
+## Demo walkthrough
+
+All logins use your `SEED_PASSWORD`.
+
+1. Log in as `scheduler1` and open flight **SC101**.
+2. Under **Assign manually**, choose Ben Carter and give a reason. It is refused: "Only 8h rest since previous duty (SC091); minimum is 10h". Nothing is saved.
+3. Under **Suggested crew**, select **Assign** next to Ana Torres.
+4. Open flight **SC401** and replace Ben Carter with Ana Torres, giving a reason.
+5. Open the **Audit log** to see who changed what, and why.
+6. Log out, then log in as `ana`. Her schedule shows the new flights, and she can acknowledge her alerts.
+
+Run the seed command again to start over. Each browser holds one login at a time, so use a private window to show the scheduler and a crew member side by side. Screens do not update by themselves; refresh to see changes made in another window.
 
 ## Run the tests
 
@@ -94,7 +113,7 @@ All logins use the password from `SEED_PASSWORD`: `scheduler1` (scheduler), `ana
 
 ## Log in
 
-Load the demo data first. `POST /auth/login` sets a cookie that keeps you logged in for 8 hours. `GET /auth/me` shows who is logged in.
+Load the demo data first. `POST /auth/login` sets a cookie that keeps you logged in for 8 hours. `GET /auth/me` shows who is logged in, and `POST /auth/logout` logs out.
 
 In Postman, send `POST http://localhost:8000/auth/login` with this JSON body. Postman saves the cookie and sends it with later requests.
 
