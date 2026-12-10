@@ -68,6 +68,7 @@ The prototype follows the Assignment 3 structure but is simplified to run on one
 **From Assignment 3 (keep these names):**
 
 - `crew_member` (crew_id PK, name, role, base_location)
+  - **Prototype addition:** a CHECK that `role` is 'pilot' or 'flight_attendant'.
 - `flight_segment` (segment_id PK, flight_number, departure_airport, arrival_airport, departure_time, arrival_time)
 - `crew_assignment` (assignment_id PK, crew_id FK, segment_id FK, source ['suggested' | 'override'], rest_check_passed BOOLEAN CHECK true, created_at, UNIQUE(crew_id, segment_id))
   - **Prototype addition:** `is_active` BOOLEAN default true. An override that replaces someone sets the old row to false. Because inactive rows stay, the UNIQUE(crew_id, segment_id) rule applies to **active rows only** (partial unique index); this is a documented change from Assignment 3.
@@ -89,8 +90,9 @@ The prototype follows the Assignment 3 structure but is simplified to run on one
 ## 7. The rest rule (simplified)
 
 - One function, `check_rest(crew_id, new_segment) → pass/fail + reason`, used by **every** path that saves an assignment (and by the suggestion list).
-- **Duty period (simplified):** a segment's duty runs from its `departure_time` to its `arrival_time`. Rest = start of the new segment's departure minus the end (arrival) of the crew member's most recent earlier active assignment. Report and release time are not modeled.
-- Rule: minimum rest between the end of the crew member's previous duty and the start of the new one = **10 consecutive hours**. Also reject overlapping duty.
+- **Duty period (simplified):** a segment's duty runs from its `departure_time` to its `arrival_time`. Each segment is its own duty period, so two flights on the same day count as two duties with the gap between them as rest. Report and release time are not modeled. (Known simplification: a same-day round trip is rejected. The portfolio must state this.)
+- **The check looks both ways:** against the crew member's closest earlier active assignment (rest before the new segment) **and** their closest later active assignment (rest after it). Both gaps must be at least the minimum.
+- Rule: minimum rest between any two of a crew member's duties = **10 consecutive hours**. Also reject overlapping duty.
   - Pilots: 14 CFR 117.25(e) requires at least 10 consecutive hours of rest immediately before a flight duty period.
   - Flight attendants: Part 117 covers only flightcrew (pilots). Flight attendants fall under 14 CFR 121.467, which since the 2022 amendment requires at least 10 consecutive hours of rest after a duty period of 14 hours or less.
   - Not modeled: the 8-hour sleep opportunity, the 30-hour weekly rest, cumulative limits, and the longer rest required after duty periods over 14 hours.
@@ -124,11 +126,45 @@ The prototype follows the Assignment 3 structure but is simplified to run on one
 
 ## 11. Seed data (synthetic)
 
-- 1 scheduler login, 3–4 crew member logins (mix of pilots and flight attendants), each with a linked `crew_member` record.
-- 6–8 flight segments out of MIA over two days.
-- Every crew member who will be assigned has at least one earlier duty (needed because the rest check refuses crew with no history).
-- Existing assignments set up so that at least one new assignment **will fail** the rest check and one **will pass**. These are your demo and test cases.
-- At least one segment that already has a pilot, so a second pilot assignment is rejected.
+All data is fake. Dates: Day 0 = 2027-01-14 (history only), Day 1 = 2027-01-15, Day 2 = 2027-01-16. Times are local MIA time.
+
+**Crew roles:** `crew_member.role` is exactly `pilot` or `flight_attendant`. The one-pilot rule checks for `pilot`.
+
+**Logins:** `scheduler1` (scheduler) plus one crew login per crew member below. All seed accounts share one demo password read from `.env` (`SEED_PASSWORD`), never written in the code.
+
+| crew_id | Name | Role | Base | Login |
+|---|---|---|---|---|
+| C001 | Ana Torres | pilot | MIA | ana |
+| C002 | Ben Carter | pilot | MIA | ben |
+| C003 | Maria Lopez | flight_attendant | MIA | maria |
+| C004 | David Kim | flight_attendant | MIA | david |
+
+**Flight segments:**
+
+| segment_id | Flight | Route | Day | Departs | Arrives |
+|---|---|---|---|---|---|
+| S090 | SC090 | MIA→MCO | Day 0 | 10:00 | 11:00 |
+| S091 | SC091 | MCO→MIA | Day 0 | 21:00 | 22:00 |
+| S101 | SC101 | MIA→ATL | Day 1 | 06:00 | 08:00 |
+| S201 | SC201 | MIA→JFK | Day 1 | 14:00 | 17:00 |
+| S301 | SC301 | MIA→ORD | Day 2 | 05:00 | 08:30 |
+| S401 | SC401 | MIA→DFW | Day 2 | 08:00 | 11:00 |
+
+**Existing active assignments** (all valid, `rest_check_passed` true, `source` = 'suggested'):
+
+- S090: Ana (C001) and Maria (C003)
+- S091: Ben (C002) and David (C004)
+- S401: Ben (C002)
+
+**Demo and test cases this data creates:**
+
+| Action | Expected result | Why |
+|---|---|---|
+| Scheduler assigns Ben to S101 | 409 rest conflict | Last arrival Day 0 22:00 → departure 06:00 = 8h rest |
+| Scheduler assigns Ana to S101 | Saved | 19h rest |
+| Scheduler assigns Maria to S101 | Saved | 19h rest (flight attendant rule) |
+| Scheduler assigns Ana to S401 | 409 conflict | S401 already has a pilot (Ben) |
+| Crew member tries to create an assignment | 403 Forbidden | Wrong role |
 
 ## 12. Instructions for the AI
 

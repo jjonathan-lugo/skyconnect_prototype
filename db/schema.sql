@@ -49,6 +49,12 @@ CREATE TABLE assignment_audit (
 -- PART 2: PROTOTYPE ADDITIONS (NOT from Assignment 3)
 -- ============================================================
 
+-- Prototype addition, not from Assignment 3: only these two crew roles exist.
+-- The one-pilot rule depends on the exact value 'pilot'.
+ALTER TABLE crew_member
+    ADD CONSTRAINT crew_member_role_check
+    CHECK (role IN ('pilot', 'flight_attendant'));
+
 -- Prototype addition, not from Assignment 3: an override that replaces
 -- someone sets the old row to false instead of deleting it.
 ALTER TABLE crew_assignment

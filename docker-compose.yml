@@ -21,6 +21,8 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:?Run cp .env.example .env first}
       SECRET_KEY: ${SECRET_KEY:?Run cp .env.example .env first}
+      # Only the seed script needs this, so the app still starts without it.
+      SEED_PASSWORD: ${SEED_PASSWORD:-}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:

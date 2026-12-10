@@ -2,7 +2,7 @@
 
 A prototype of crew scheduling with a mandatory rest-compliance check, using synthetic data only. The scope, architecture, and rules are in the [project brief](docs/SkyConnect_Project_Brief.md).
 
-**Current state:** the database tables exist. The app has a health check and no features yet.
+**Current state:** the database tables and demo data exist. The app has a health check and no features yet.
 
 | Part | Technology | Address |
 |---|---|---|
@@ -71,6 +71,19 @@ List the tables:
 ```bash
 docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt"'
 ```
+
+## Demo data
+
+Set `SEED_PASSWORD` in `.env`, then load the data from section 11 of the brief:
+
+```bash
+docker compose up -d   # picks up the new .env value
+docker compose exec backend python -m app.seed
+```
+
+This resets the database to the same starting point every time. It deletes everything else, including assignments made during a demo.
+
+All logins use the password from `SEED_PASSWORD`: `scheduler1` (scheduler), `ana` and `ben` (pilots), `maria` and `david` (flight attendants). All flight times are local Miami time.
 
 ## Configuration
 
