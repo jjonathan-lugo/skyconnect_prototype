@@ -1,0 +1,14 @@
+{
+  "name": "SkyConnect Prototype",
+  "image": "mcr.microsoft.com/devcontainers/python:3-3.13-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/node:2": { "version": "24" },
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {}
+  },
+  "forwardPorts": [5173, 8000],
+  "portsAttributes": {
+    "5173": { "label": "Frontend", "onAutoForward": "openBrowser" },
+    "8000": { "label": "Backend API", "onAutoForward": "silent" }
+  },
+  "postCreateCommand": "(test -f .env || cp .env.example .env) && npm ci --prefix frontend"
+}

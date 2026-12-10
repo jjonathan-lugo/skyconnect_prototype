@@ -108,7 +108,7 @@ The prototype follows the Assignment 3 structure but is simplified to run on one
 
 - Passwords hashed (never stored or logged in plain text).
 - No secrets hardcoded; use a `.env` file excluded from git.
-- Every route except login requires authentication.
+- Every route except login and `/health` requires authentication.
 - Crew members can only read their own data (check ownership, not just role).
 - Parameterized queries only (no string-built SQL).
 
