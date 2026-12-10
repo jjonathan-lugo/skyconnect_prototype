@@ -10,25 +10,7 @@ A prototype of crew scheduling with a mandatory rest-compliance check, using syn
 | Backend | FastAPI | http://localhost:8000 (API docs at `/docs`) |
 | Database | PostgreSQL 17 | Only reachable from inside Docker Compose |
 
-## Start in GitHub Codespaces
-
-1. On GitHub, select **Code > Codespaces > Create codespace**. Setup installs the frontend packages and creates `.env`.
-2. Start the database and backend:
-
-   ```bash
-   docker compose up --build
-   ```
-
-3. In a second terminal, start the frontend:
-
-   ```bash
-   cd frontend
-   npm run dev
-   ```
-
-4. Open port **5173** from the **Ports** tab. Ports can stay private, because the page reaches the backend through the Vite server.
-
-## Start on your own machine
+## Start the app
 
 You need Docker and Node 24.
 
@@ -84,7 +66,6 @@ Postgres only reads its username, password, and database name when it first crea
 ## Project structure
 
 ```
-.devcontainer/       Codespaces setup (Python, Node, Docker)
 docker-compose.yml   PostgreSQL and the backend
 backend/app/         One folder per module: auth, crew_scheduling, alerts, audit, health
 backend/tests/       pytest tests

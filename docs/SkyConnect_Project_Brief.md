@@ -114,9 +114,9 @@ The prototype follows the Assignment 3 structure but is simplified to run on one
 
 ## 10. Tech stack
 
-- AI tool: Claude Code (run in the Codespace terminal)
-- Dev environment: GitHub Codespaces, defined by a `.devcontainer/` config so the setup is reproducible
-- Running the app: Docker Compose inside the Codespace (PostgreSQL + backend); ports forwarded for the frontend and API
+- AI tool: Claude Code (run locally)
+- Dev environment: local machine with Docker Desktop and Node 24; Docker Compose and pinned package versions keep the setup reproducible
+- Running the app: Docker Compose (PostgreSQL + backend); the frontend runs with the Vite dev server
 - Backend: Python + FastAPI (Pydantic models for input validation)
 - Database: PostgreSQL (matches the Assignment 3 schema syntax, CHECK constraints, transactions, row locking)
 - Frontend: React + Vite (scheduler view + crew view)
