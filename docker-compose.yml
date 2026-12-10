@@ -7,6 +7,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:?Run cp .env.example .env first}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
     healthcheck:
       # -h 127.0.0.1 skips the temporary socket-only server Postgres runs
       # while it initializes an empty volume.

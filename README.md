@@ -2,7 +2,7 @@
 
 A prototype of crew scheduling with a mandatory rest-compliance check, using synthetic data only. The scope, architecture, and rules are in the [project brief](docs/SkyConnect_Project_Brief.md).
 
-**Current state:** project skeleton only. The app has a health check and no features yet.
+**Current state:** the database tables exist. The app has a health check and no features yet.
 
 | Part | Technology | Address |
 |---|---|---|
@@ -57,6 +57,21 @@ docker compose down      # keeps the database data
 docker compose down -v   # also deletes the database data
 ```
 
+## Database tables
+
+The tables are in [db/schema.sql](db/schema.sql). Postgres loads that file only when it creates a new database, so reset the database after changing it. This deletes all data:
+
+```bash
+docker compose down -v
+docker compose up --build
+```
+
+List the tables:
+
+```bash
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt"'
+```
+
 ## Configuration
 
 Settings live in `.env`, which git ignores. `.env.example` lists them with placeholder values.
@@ -67,10 +82,11 @@ Postgres only reads its username, password, and database name when it first crea
 
 ```
 docker-compose.yml   PostgreSQL and the backend
+db/schema.sql        Database tables
 backend/app/         One folder per module: auth, crew_scheduling, alerts, audit, health
 backend/tests/       pytest tests
 frontend/            React app
-docs/                Project brief
+docs/                Project brief and the original Assignment 3 schema
 ```
 
 Each backend module has the same layers: `routes.py` (API) → `service.py` (logic) → `repository.py` (data access).

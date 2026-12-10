@@ -55,7 +55,7 @@ The prototype follows the Assignment 3 structure but is simplified to run on one
 | Assignment 3 design | Prototype version | Reason |
 |---|---|---|
 | Microservices (ADR-01) | One backend app split into separate modules: `auth`, `crew_scheduling` (contains `rest_check`), `alerts`, `audit` | Solo developer, local demo; module boundaries keep the same separation |
-| Event streaming platform (ADR-02) | An `events` table written in the same transaction as the change, plus a simple in-process event handler that creates alerts | Keeps the "change and event never disagree" rule (ADR-08) without running an event broker |
+| Event streaming platform (ADR-02) | An `event` table written in the same transaction as the change, plus a simple in-process event handler that creates alerts | Keeps the "change and event never disagree" rule (ADR-08) without running an event broker |
 | API Gateway (ADR-03) | Single backend entry point with auth and role-check middleware on every route | Same "one controlled entry point" idea; no external systems in scope |
 | Layered inside each service (ADR-04) | Kept: routes (API) → service logic (rest check lives here) → data access | Guarantees the rest check can't be skipped |
 | MVC in apps (ADR-05) | Kept, as a web frontend: views for scheduler and crew | Mobile app is out of scope |
