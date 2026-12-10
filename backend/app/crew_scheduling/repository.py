@@ -1,6 +1,5 @@
 """Crew scheduling data access. All times are local MIA time."""
 
-import json
 from collections.abc import Sequence
 
 from sqlalchemy import Row, text
@@ -16,6 +15,35 @@ def get_segment(session: Session, segment_id: str) -> Row | None:
 
 def get_all_crew(session: Session) -> Sequence[Row]:
     return session.execute(text("SELECT * FROM crew_member ORDER BY crew_id")).all()
+
+
+def get_crew_member(session: Session, crew_id: str) -> Row | None:
+    return session.execute(
+        text("SELECT * FROM crew_member WHERE crew_id = :crew_id"), {"crew_id": crew_id}
+    ).one_or_none()
+
+
+def get_all_segments(session: Session) -> Sequence[Row]:
+    return session.execute(
+        text("SELECT * FROM flight_segment ORDER BY departure_time, segment_id")
+    ).all()
+
+
+def get_active_assignments(session: Session, crew_id: str | None = None) -> Sequence[Row]:
+    """Return active assignments with crew and flight details, for one person or everyone."""
+    return session.execute(
+        text(
+            "SELECT a.assignment_id, a.source, c.crew_id, c.name AS crew_name,"
+            " c.role AS crew_role, s.*"
+            " FROM crew_assignment a"
+            " JOIN crew_member c USING (crew_id)"
+            " JOIN flight_segment s USING (segment_id)"
+            " WHERE a.is_active"
+            " AND (CAST(:crew_id AS VARCHAR) IS NULL OR a.crew_id = :crew_id)"
+            " ORDER BY s.departure_time, a.assignment_id"
+        ),
+        {"crew_id": crew_id},
+    ).all()
 
 
 def get_assignment(session: Session, assignment_id: int) -> Row | None:
@@ -89,13 +117,3 @@ def deactivate_assignment(session: Session, assignment_id: int) -> bool:
         {"assignment_id": assignment_id},
     )
     return result.one_or_none() is not None
-
-
-def insert_event(session: Session, event_type: str, payload: dict) -> None:
-    session.execute(
-        text(
-            "INSERT INTO event (type, payload, created_at)"
-            " VALUES (:type, CAST(:payload AS JSONB), now() AT TIME ZONE 'America/New_York')"
-        ),
-        {"type": event_type, "payload": json.dumps(payload)},
-    )

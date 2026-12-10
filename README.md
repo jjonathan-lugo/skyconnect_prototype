@@ -2,7 +2,7 @@
 
 A prototype of crew scheduling with a mandatory rest-compliance check, using synthetic data only. The scope, architecture, and rules are in the [project brief](docs/SkyConnect_Project_Brief.md).
 
-**Current state:** users can log in, and schedulers can assign crew through the API. There are no screens for this yet.
+**Current state:** the whole backend works through the API: login, crew assignments, alerts, schedules, and the audit log. There are no screens for this yet.
 
 | Part | Technology | Address |
 |---|---|---|
@@ -110,6 +110,20 @@ In Postman, send `POST http://localhost:8000/auth/login` with this JSON body. Po
 
 Every route needs a login except `/auth/login`, `/health`, and the API docs (`/docs` and `/openapi.json`), which are public for local development only.
 
+## View schedules, alerts, and the audit log
+
+| Route | Who can use it | What it shows |
+|---|---|---|
+| `GET /crew/C001/assignments` | That crew member, or a scheduler | Their active assignments with flight details |
+| `GET /alerts` | Anyone logged in | Their own alerts, newest first |
+| `POST /alerts/1/acknowledge` | The alert's owner | Marks alert 1 as acknowledged |
+| `GET /crew` | Scheduler | All crew |
+| `GET /segments` | Scheduler | All flights, including ones with no crew |
+| `GET /assignments` | Scheduler | All active assignments |
+| `GET /audit-log` | Scheduler | Who changed what, when, and why, newest first |
+
+Crew members get an alert each time they are assigned to a flight. Asking for another crew member's schedule returns 403, and using someone else's alert returns 404.
+
 ## Assign crew
 
 Log in as `scheduler1` first. Only schedulers can use these routes.
@@ -125,7 +139,7 @@ Every assignment goes through the same rest check and one-pilot rule. A replacem
 
 | Response | Meaning |
 |---|---|
-| 201 | Saved, with its audit record and event |
+| 201 | Saved, with its audit record, event, and alert |
 | 400 | Invalid input, such as a missing reason |
 | 403 | Only schedulers can assign crew |
 | 404 | The crew member, segment, or assignment does not exist |

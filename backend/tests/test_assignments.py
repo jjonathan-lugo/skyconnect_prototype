@@ -1,142 +1,14 @@
-"""Tests for the rest check and crew assignments (FR3-01, FR3-02, NFRRel-02).
-
-They use temporary TEST- rows with the same times as the seed data in section 11
-of the brief, and delete them afterward.
-"""
+"""Tests for the rest check and crew assignments (FR3-01, FR3-02, NFRRel-02)."""
 
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from app.auth.middleware import COOKIE_NAME
-from app.auth.service import create_token
-from app.crew_scheduling import repository
+from app.crew_scheduling import repository, service
 from app.database import engine
-from app.main import app
-
-# segment: (departure, arrival)
-SEGMENTS = {
-    "S090": ("2027-01-14 10:00", "2027-01-14 11:00"),
-    "S091": ("2027-01-14 21:00", "2027-01-14 22:00"),
-    "S101": ("2027-01-15 06:00", "2027-01-15 08:00"),
-    "S201": ("2027-01-15 14:00", "2027-01-15 17:00"),
-    "S301": ("2027-01-16 05:00", "2027-01-16 08:30"),
-    "S401": ("2027-01-16 08:00", "2027-01-16 11:00"),
-    # Extra flights for cases the seed data does not cover.
-    "TEN-HOURS": ("2027-01-15 08:00", "2027-01-15 09:00"),  # exactly 10h after S091
-    "ALMOST-TEN": ("2027-01-15 07:59", "2027-01-15 09:00"),  # 9h 59m after S091
-}
-CREW = {
-    "ANA": "pilot",
-    "BEN": "pilot",
-    "MARIA": "flight_attendant",
-    "NEW": "flight_attendant",  # no duty history
-    "LATER": "flight_attendant",  # only has a duty after the other flights
-}
-EXISTING = [("ANA", "S090"), ("MARIA", "S090"), ("BEN", "S091"), ("BEN", "S401"), ("LATER", "S401")]
-
-
-def delete_test_data():
-    with engine.begin() as connection:
-        for statement in (
-            "DELETE FROM assignment_audit WHERE assignment_id IN"
-            " (SELECT assignment_id FROM crew_assignment WHERE crew_id LIKE 'TEST-%')",
-            "DELETE FROM event WHERE payload->>'crew_id' LIKE 'TEST-%'",
-            "DELETE FROM crew_assignment WHERE crew_id LIKE 'TEST-%'",
-            "DELETE FROM app_user WHERE username LIKE 'test-%'",
-            "DELETE FROM crew_member WHERE crew_id LIKE 'TEST-%'",
-            "DELETE FROM flight_segment WHERE segment_id LIKE 'TEST-%'",
-        ):
-            connection.execute(text(statement))
-
-
-@pytest.fixture
-def tokens():
-    """Create the test data and return a login token for a scheduler and for Ana."""
-    delete_test_data()
-    with engine.begin() as connection:
-        connection.execute(
-            text("INSERT INTO crew_member VALUES (:id, :name, :role, 'MIA')"),
-            [{"id": f"TEST-{n}", "name": n.title(), "role": r} for n, r in CREW.items()],
-        )
-        connection.execute(
-            text("INSERT INTO flight_segment VALUES (:id, :flight, 'MIA', 'ATL', :dep, :arr)"),
-            [
-                {"id": f"TEST-{s}", "flight": s, "dep": dep, "arr": arr}
-                for s, (dep, arr) in SEGMENTS.items()
-            ],
-        )
-        connection.execute(
-            text(
-                "INSERT INTO crew_assignment"
-                " (crew_id, segment_id, source, rest_check_passed, created_at)"
-                " VALUES (:crew, :segment, 'suggested', true, now())"
-            ),
-            [{"crew": f"TEST-{c}", "segment": f"TEST-{s}"} for c, s in EXISTING],
-        )
-        users = connection.execute(
-            text(
-                "INSERT INTO app_user (username, password_hash, role, crew_id) VALUES"
-                " ('test-scheduler', 'unused', 'scheduler', NULL),"
-                " ('test-ana', 'unused', 'crew', 'TEST-ANA') RETURNING username, user_id"
-            )
-        )
-        tokens = {username: create_token(user_id) for username, user_id in users}
-    yield tokens
-    delete_test_data()
-
-
-def make_client(token, **options):
-    client = TestClient(app, **options)
-    client.cookies.set(COOKIE_NAME, token)
-    return client
-
-
-@pytest.fixture
-def scheduler(tokens):
-    return make_client(tokens["test-scheduler"])
-
-
-def assign(client, crew, segment, reason="Test reason"):
-    body = {"crew_id": f"TEST-{crew}", "segment_id": f"TEST-{segment}", "reason": reason}
-    return client.post("/assignments", json=body)
-
-
-def assignment_id(crew, segment):
-    with engine.connect() as connection:
-        return connection.execute(
-            text(
-                "SELECT assignment_id FROM crew_assignment"
-                " WHERE crew_id = :crew AND segment_id = :segment AND is_active"
-            ),
-            {"crew": f"TEST-{crew}", "segment": f"TEST-{segment}"},
-        ).scalar_one()
-
-
-def replace(client, old_id, crew, reason="Test reason"):
-    body = {"crew_id": f"TEST-{crew}", "reason": reason}
-    return client.post(f"/assignments/{old_id}/replace", json=body)
-
-
-def saved_rows():
-    """Return the test assignments, audit rows, and events now in the database."""
-    with engine.connect() as connection:
-        return [
-            [tuple(row) for row in connection.execute(text(query))]
-            for query in (
-                "SELECT crew_id, segment_id, source, rest_check_passed, is_active"
-                " FROM crew_assignment WHERE crew_id LIKE 'TEST-%' ORDER BY assignment_id",
-                "SELECT a.crew_id, a.segment_id, u.changed_by, u.change_reason"
-                " FROM assignment_audit u JOIN crew_assignment a USING (assignment_id)"
-                " WHERE a.crew_id LIKE 'TEST-%' ORDER BY audit_id",
-                "SELECT type, payload->>'crew_id', payload->>'segment_id'"
-                " FROM event WHERE payload->>'crew_id' LIKE 'TEST-%' ORDER BY event_id",
-            )
-        ]
-
+from tests.helpers import assign, assignment_id, make_client, replace, saved_rows
 
 # Demo cases from section 11
 
@@ -179,9 +51,9 @@ def test_failed_check_returns_409_and_saves_nothing(scheduler, crew, segment, re
     assert saved_rows() == before
 
 
-def test_crew_member_gets_403(tokens):
+def test_crew_member_gets_403(ana):
     before = saved_rows()
-    assert assign(make_client(tokens["test-ana"]), "ANA", "S101").status_code == 403
+    assert assign(ana, "ANA", "S101").status_code == 403
     assert saved_rows() == before
 
 
@@ -229,10 +101,10 @@ def test_unknown_crew_or_segment_returns_404(scheduler):
 
 
 def test_save_that_breaks_halfway_saves_nothing(tokens, monkeypatch):
-    def broken_insert(*args):
+    def broken_publish(*args):
         raise RuntimeError("simulated failure")
 
-    monkeypatch.setattr(repository, "insert_event", broken_insert)
+    monkeypatch.setattr(service, "publish_event", broken_publish)
     client = make_client(tokens["test-scheduler"], raise_server_exceptions=False)
     before = saved_rows()
 
@@ -336,6 +208,8 @@ def test_replacement_deactivates_the_old_row_and_saves_the_new_one(scheduler):
                 "assignment_id": response.json()["assignment_id"],
                 "crew_id": "TEST-ANA",
                 "segment_id": "TEST-S401",
+                "flight_number": "S401",
+                "departure_time": "2027-01-16T08:00:00",
                 "replaced_assignment_id": old_id,
                 "replaced_crew_id": "TEST-BEN",
             }
@@ -389,8 +263,7 @@ def test_same_assignment_cannot_be_replaced_twice_at_once(tokens):
         assert sorted(response.status_code for response in responses) == [201, 409]
 
 
-def test_crew_members_get_403_on_every_scheduler_route(tokens):
-    ana = make_client(tokens["test-ana"])
+def test_crew_members_get_403_on_every_scheduler_route(ana):
     before = saved_rows()
     body = {"crew_id": "TEST-ANA", "segment_id": "TEST-S101"}
 

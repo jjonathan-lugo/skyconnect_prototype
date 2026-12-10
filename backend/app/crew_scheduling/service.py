@@ -13,9 +13,10 @@ from sqlalchemy import Row
 from sqlalchemy.orm import Session
 
 from app.audit import repository as audit_repository
-from app.auth.service import CurrentUser, require_scheduler
+from app.auth.service import CurrentUser, require_own_crew_data, require_scheduler
 from app.crew_scheduling import repository
 from app.crew_scheduling.rest_check import RestCheckResult, check_rest
+from app.events import publish_event
 
 
 class Assignment(BaseModel):
@@ -29,11 +30,66 @@ class Assignment(BaseModel):
     created_at: datetime
 
 
+class CrewMember(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    crew_id: str
+    name: str
+    role: str
+    base_location: str
+
+
+class Segment(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    segment_id: str
+    flight_number: str
+    departure_airport: str
+    arrival_airport: str
+    departure_time: datetime
+    arrival_time: datetime
+
+
+class ScheduledAssignment(Segment):
+    """An active assignment with its crew member and flight details."""
+
+    assignment_id: int
+    source: str
+    crew_id: str
+    crew_name: str
+    crew_role: str
+
+
 class Suggestion(BaseModel):
     crew_id: str
     name: str
     role: str
     reason: str
+
+
+# FR3-03
+def get_crew_schedule(
+    session: Session, user: CurrentUser, crew_id: str
+) -> list[ScheduledAssignment]:
+    """Active assignments of one crew member. Crew members can only see their own."""
+    require_own_crew_data(user, crew_id)
+    if repository.get_crew_member(session, crew_id) is None:
+        raise _not_found("Crew member", crew_id)
+    rows = repository.get_active_assignments(session, crew_id)
+    return [ScheduledAssignment.model_validate(row) for row in rows]
+
+
+def get_all_assignments(session: Session) -> list[ScheduledAssignment]:
+    rows = repository.get_active_assignments(session)
+    return [ScheduledAssignment.model_validate(row) for row in rows]
+
+
+def get_all_crew(session: Session) -> list[CrewMember]:
+    return [CrewMember.model_validate(row) for row in repository.get_all_crew(session)]
+
+
+def get_all_segments(session: Session) -> list[Segment]:
+    return [Segment.model_validate(row) for row in repository.get_all_segments(session)]
 
 
 # FR3-01
@@ -157,7 +213,7 @@ def _check_and_save(
     reason: str | None,
     replaces: Row | None = None,
 ) -> Assignment:
-    """Run the full check, then save the assignment, audit, and event.
+    """Run the full check, then save the assignment, audit, event, and alert.
 
     Runs inside the caller's transaction, with the segment and crew already locked.
     Any error undoes the whole transaction.
@@ -173,6 +229,8 @@ def _check_and_save(
         "assignment_id": assignment.assignment_id,
         "crew_id": assignment.crew_id,
         "segment_id": assignment.segment_id,
+        "flight_number": segment.flight_number,
+        "departure_time": segment.departure_time.isoformat(),
     }
     audited_ids = [assignment.assignment_id]
     if replaces is not None:
@@ -185,7 +243,7 @@ def _check_and_save(
         audit_repository.insert_assignment_audit(
             session, audited_id, changed_by=user.username, change_reason=reason
         )
-    repository.insert_event(session, "assignment_changed", event)
+    publish_event(session, "assignment_changed", event)  # also creates the alert
     return assignment
 
 

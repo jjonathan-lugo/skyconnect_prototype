@@ -4,6 +4,8 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.alerts.routes import router as alerts_router
+from app.audit.routes import router as audit_router
 from app.auth.middleware import require_login
 from app.auth.routes import router as auth_router
 from app.crew_scheduling.routes import router as crew_scheduling_router
@@ -32,3 +34,5 @@ def invalid_input(request: Request, error: RequestValidationError) -> JSONRespon
 app.include_router(health_router)
 app.include_router(auth_router)
 app.include_router(crew_scheduling_router)
+app.include_router(alerts_router)
+app.include_router(audit_router)
